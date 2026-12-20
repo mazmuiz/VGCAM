@@ -21,15 +21,16 @@ jobs:
 
       - name: Check FGCAM ZIP
         run: |
-          test -f FGCAM.zip || {
+          if [ ! -f FGCAM.zip ]; then
             echo "ERROR: FGCAM.zip tidak ditemukan!"
             exit 1
-          }
+          fi
 
       - name: Extract FGCAM
         run: |
           mkdir -p source
           unzip -oq FGCAM.zip -d source
+          echo "FGCAM berhasil diekstrak!"
 
       - name: Find Android Project
         shell: bash
