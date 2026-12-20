@@ -1,0 +1,50 @@
+
+name: FGCAM Auto Build
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip FGCAM
+        run: |
+          mkdir -p source
+          unzip -oq FGCAM.zip -d source
+
+      - name: Find Android Project
+        run: |
+          PROJECT=$(find source -name settings.gradle.kts -printf '%h\n' | head -1)
+          echo "PROJECT=$PROJECT" >> $GITHUB_ENV
+          test -n "$PROJECT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FGCAM-APK
+          path: ${{ env.PROJECT }}/app/build/outputs/apk/
+          debug/*.apk
