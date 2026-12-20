@@ -3,7 +3,9 @@ name: FGCAM Auto Build
 
 on:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -14,37 +16,73 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-      - name: Unzip FGCAM
+      - name: Check FGCAM ZIP
+        run: |
+          test -f FGCAM.zip || {
+            echo "ERROR: FGCAM.zip tidak ditemukan!"
+            exit 1
+          }
+
+      - name: Extract FGCAM
         run: |
           mkdir -p source
           unzip -oq FGCAM.zip -d source
 
       - name: Find Android Project
+        shell: bash
         run: |
-          PROJECT=$(find source -name settings.gradle.kts -printf '%h\n' | head -1)
-          echo "PROJECT=$PROJECT" >> $GITHUB_ENV
-          test -n "$PROJECT"
+          PROJECT_FILE=$(find source -type f \
+            \( -name settings.gradle.kts -o -name settings.gradle \) \
+            -print -quit)
 
-      - uses: actions/setup-java@v4
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: Project Android tidak ditemukan!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ] && \
+             [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: Modul app tidak ditemukan!"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project ditemukan: $PROJECT_DIR"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
-      - name: Build APK
-        working-directory: ${{ env.PROJECT }}
+      - name: Build FGCAM APK
+        shell: bash
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug
+          else
+            gradle :app:assembleDebug
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: FGCAM-APK
-          path: ${{ env.PROJECT }}/app/build/outputs/apk/
-          debug/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-f
+          iles-found: error
